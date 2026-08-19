@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DSA Qualification Engine V0.1</title>
+<style>
+body{font-family:Arial,sans-serif;max-width:900px;margin:auto;padding:20px;background:#f4f6f8;color:#172033}
+.card{background:#fff;padding:20px;margin:14px 0;border-radius:14px;box-shadow:0 2px 10px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+label{font-weight:700;font-size:14px}input,select{width:100%;box-sizing:border-box;padding:10px;margin-top:6px;border:1px solid #ccd3dd;border-radius:8px}
+button{padding:12px 18px;border:0;border-radius:9px;background:#172033;color:#fff;font-weight:700;margin-top:16px}
+.result{padding:13px;margin:9px 0;border-left:6px solid #94a3b8;background:#f8fafc;border-radius:8px}
+.good{border-left-color:#16a34a}.bad{border-left-color:#dc2626}.verify{border-left-color:#d97706}
+.notice{font-size:13px;background:#fff7ed;padding:12px;border-radius:8px}
+</style></head><body>
+<h1>DSA Qualification Engine — V0.1</h1>
+<p>Private prototype for testing qualification logic. Not an official bank eligibility checker or approval guarantee.</p>
+<div class="card"><h2>Customer Profile</h2><div class="grid">
+<div><label>Salary (AED)<input id="salary" type="number" value="7500"></label></div>
+<div><label>Salary credits with current employer<input id="credits" type="number" value="3"></label></div>
+<div><label>Bureau history (months)<input id="bureau" type="number" value="6"></label></div>
+<div><label>Credit score<input id="score" type="number" value="700"></label></div>
+<div><label>Total credit-card limits (AED)<input id="cc" type="number" value="0"></label></div>
+<div><label>Personal-loan monthly installment (AED)<input id="pl" type="number" value="0"></label></div>
+<div><label>Auto-loan monthly installment (AED)<input id="auto" type="number" value="0"></label></div>
+<div><label>Home-loan monthly installment (AED)<input id="home" type="number" value="0"></label></div>
+<div><label>Company status<select id="company"><option value="listedAB">TML Category A/B</option><option value="listedCD">TML Category C/D</option><option value="nonlisted">Non-listed / non-TML</option><option value="negative">Negative with FAB</option><option value="unknown">Unknown</option></select></label></div>
+<div><label>Nationality<select id="nationality"><option value="eligible">Eligible / no restriction known</option><option value="restricted">Restricted</option><option value="unknown">Unknown</option></select></label></div>
+</div><button onclick="evaluate()">Evaluate Customer</button></div>
+<div class="card"><h2>Results</h2><div id="results">Enter a profile and tap Evaluate Customer.</div></div>
+<div class="card"><h2>Working rules currently loaded</h2><ul>
+<li>Salary: AED 5,000 minimum.</li><li>Current-employer salary credits: 3 minimum.</li>
+<li>DBR: strictly below 48% under our current working formula.</li>
+<li>DBR = (5% of total credit-card limits + monthly loan installments) ÷ salary × 100.</li>
+<li>FAB: working score threshold 651; may be 541 for salary &gt; AED 10,000 with TML Category A/B; company must not be negative.</li>
+<li>RAK Bank: working score threshold 651; may be 541 for salary &gt; AED 10,000 with TML Category A/B.</li>
+<li>CBD: working score threshold 681; 6-month bureau; company listing is not used in the current working rule.</li>
+</ul><div class="notice">These are working rules gathered during our research and must be verified against current official/product policy before real applications. Policies can change.</div></div>
+<script>
+function card(bank,status,reason){let c=status==="Potential match"?"good":status==="Not suitable"?"bad":"verify";let i=status==="Potential match"?"🟢":status==="Not suitable"?"🔴":"🟡";return '<div class="result '+c+'"><b>'+i+' '+bank+': '+status+'</b><br>'+reason+'</div>'}
+function evaluate(){
+const salary=+salaryEl().value,credits=+creditsEl().value,bureau=+bureauEl().value,score=+scoreEl().value,cc=+ccEl().value,pl=+plEl().value,auto=+autoEl().value,home=+homeEl().value,company=companyEl().value,nat=nationalityEl().value;
+if(nat==="restricted"){results(card("All products","Not suitable","Nationality is marked restricted in this prototype."));return}
+if(nat==="unknown"){results(card("All products","Needs verification","Nationality status is unknown."));return}
+const dbr=((cc*.05)+pl+auto+home)/salary*100,base=salary>=5000&&credits>=3,dbrOK=dbr<48;let o=[],m=[];
+if(!base)o.push(card("Universal gate","Not suitable","Salary must be at least AED 5,000 and 3 current-employer salary credits are required."));
+else if(!dbrOK)o.push(card("DBR gate","Not suitable","Calculated DBR is "+dbr.toFixed(2)+"%; the working maximum is strictly below 48%."));
+else o.push('<div class="result good"><b>🟢 Universal checks passed</b><br>Calculated DBR: '+dbr.toFixed(2)+'%.</div>');
+if(base&&dbrOK){
+let fm=salary>10000&&company==="listedAB"?541:651;
+if(company==="negative")o.push(card("FAB","Not suitable","Company is marked negative with FAB."));
+else if(company==="unknown")o.push(card("FAB","Needs verification","Company status must be verified."));
+else if(score<fm)o.push(card("FAB","Not suitable","Credit score "+score+" is below the applicable working threshold of "+fm+"."));
+else{o.push(card("FAB","Potential match","Score, salary, credits and DBR pass the current working rules."));m.push("FAB")}
+let rm=salary>10000&&company==="listedAB"?541:651;
+if(company==="unknown")o.push(card("RAK Bank","Needs verification","Company category is required for the working score rule."));
+else if(score<rm)o.push(card("RAK Bank","Not suitable","Credit score "+score+" is below the applicable working threshold of "+rm+"."));
+else{o.push(card("RAK Bank","Potential match","Score, salary, credits and DBR pass the current working rules."));m.push("RAK Bank")}
+if(score<681)o.push(card("CBD","Not suitable","Credit score "+score+" is below the working threshold of 681."));
+else if(bureau<6)o.push(card("CBD","Not suitable","CBD requires 6 months bureau in this working rule; customer has "+bureau+"."));
+else{o.push(card("CBD","Potential match","Score, bureau, salary, credits and DBR pass the current working rules."));m.push("CBD")}
+}else{o.push(card("FAB","Not suitable","Universal eligibility gate failed."),card("RAK Bank","Not suitable","Universal eligibility gate failed."),card("CBD","Not suitable","Universal eligibility gate failed."))}
+o.push(m.length?"<h3>🎯 Potential matches</h3><p>"+m.join(" → ")+"</p>":"<h3>🎯 No potential match under current working rules</h3>");results(o.join(""))
+}
+function salaryEl(){return document.getElementById("salary")}function creditsEl(){return document.getElementById("credits")}function bureauEl(){return document.getElementById("bureau")}function scoreEl(){return document.getElementById("score")}function ccEl(){return document.getElementById("cc")}function plEl(){return document.getElementById("pl")}function autoEl(){return document.getElementById("auto")}function homeEl(){return document.getElementById("home")}function companyEl(){return document.getElementById("company")}function nationalityEl(){return document.getElementById("nationality")}function results(x){document.getElementById("results").innerHTML=x}
+</script></body></html>
